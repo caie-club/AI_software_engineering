@@ -61,3 +61,13 @@
 - **Decision**: 按需求文档 §11 落地 pytest：协议单元测试、Excel 读取测试、二维码往返测试、客户端 2 API 测试、真实 MySQL 集成测试；GUI 仅做必要手工冒烟与 packaging 产物启动检查；验收结果写入 `docs/验收记录.md` 与 `README.md`。集成测试使用独立测试库，由环境变量 `QR_MYSQL_TEST_DATABASE` 指定（默认 `qr_transfer_test`），名称须匹配 `^[A-Za-z0-9_]+_test$` 且不得为课堂演示库 `qr_transfer` 或其他非测试库，否则显式跳过并打印原因，不执行任何清理；仅清理该测试库中测试创建的表/对象（若测试库由测试新建，测试结束可删除该测试库），测试结束按 `finally`/fixture 清理，绝不触碰其他数据库。凭据/MySQL 暂不可用时集成测试可显式 skip 并打印原因，但交付前必须在当前机器实际跑通并记录。
 - **Rationale**: 满足 FR-021、SC-001–SC-008 与 constitution IV；避免测试污染课堂演示库或其他业务库。
 - **Alternatives considered**: 仅使用 mock 而不跑真实 MySQL（无法验证凭据与 MySQL 8 认证兼容）；在演示库或非 `_test` 库上测试或清理（破坏数据，禁止）。
+
+## 实现补充细节（2026-12-15，已与实现及测试同步）
+
+- **协议帧解析**：`index`/`total` 按正则 `^[1-9][0-9]*$` 校验（正整数、无前导零），`checksum16` 接受 16 位十六进制字符并统一转小写比较，`base64_chunk` 必须非空；解析阶段先全部检查帧头格式，再检查同一批 `total` 一致（`INVALID_FRAME`）、`checksum16` 一致（`MIXED_DATASET`）、同 `index` 片段冲突（`INVALID_FRAME`），之后才做缺帧检测与负载解码。错误消息固定为中文，集中在 `qrtrans/protocol.py` 的 `ERROR_MESSAGES`。
+- **Excel 读取细节**：记录每个单元格的 `number_format` 以区分纯日期与日期时间——零点且格式不含 `h`/`s` 时输出 `YYYY-MM-DD`，否则输出 `YYYY-MM-DDTHH:MM:SS`；时间输出 `HH:MM:SS`。表头行仅去除末尾空单元格，表头逐列去首尾空白并校验非空文本、无重复；数据行超过表头列数的非空单元格判为 `INVALID_CELL_VALUE`；完全空白行跳过；完全空工作簿/无数据行判为 `EMPTY_WORKBOOK`。
+- **导出目录**：同秒目录重名时按 `_2`、`_3`… 递增；导出失败抛出带中文消息的 `QrTransferError`（客户端 1 以弹窗/状态提示展示）。
+- **上传与识别**：`POST /api/decode` 先校验文件数量（≤200）、扩展名白名单、单文件大小（≤10MB）与累计总大小（≤50MB）、非空和 PIL 可读取；类型不支持/空/损坏/超限整批返回 `INVALID_FILE`。可读取但无二维码或识别文本不以 `QRT1|` 开头的图片记入 `ignored_files`（含 `filename` 与中文 `reason`）；无任何 `QRT1|` 文本返回 `NO_QR_FOUND`。同步路由读取 `UploadFile.file` 并以普通 `def` 声明，由 FastAPI 线程池执行。
+- **MySQL 导入**：`get_mysql_config()` 每次调用读取 `QR_MYSQL_*` 环境变量；库名/表名须匹配 `^[A-Za-z0-9_]{1,64}$` 后再以反引号引用，非法配置返回 `DB_IMPORT_FAILED` 且不读取凭据。`import_payload` 顺序为：表头与逐行校验 → 配置与标识符校验 → 读取 keyring 凭据 → 不指定默认库连接 → 建库/切换/建表并提交 → 事务内 `DELETE` + 参数化 `executemany` + 提交前核对行数与 `SUM(quantity)`、`SUM(amount)` → 提交或回滚。核对函数 `_verify_imported` 可注入故障用于回滚测试。
+- **凭据读取**：`qrtrans/credentials.py` 仅调用 `keyring.get_credential("sql-opt-local-mysql", None)`；条目缺失、用户名/密码为空或调用异常均以 `CREDENTIAL_NOT_FOUND` 对外呈现。
+- **测试库隔离**：`tests/conftest.py` 的 `mysql_test_db_name` 护栏要求 `QR_MYSQL_TEST_DATABASE`（默认 `qr_transfer_test`）匹配 `^[A-Za-z0-9_]+_test$` 且非 `qr_transfer`，否则显式 skip 且不清理；`tests/test_mysql_import.py` 的 `mysql_env` 在每个测试前后仅删除该隔离测试库，连接失败/凭据不可用时打印原因显式 skip，绝不触碰演示库或其他业务库。

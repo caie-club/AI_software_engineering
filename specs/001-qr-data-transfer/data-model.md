@@ -18,10 +18,12 @@
 | `sheet_name` | 第一个工作表的名称（样例为 `订单数据`） | 需求文档 §6、§7.1 |
 | `headers` | 字符串数组；读取 Excel 时去除表头首尾空白并保存去除后的值，须非空、无重复；样例为订单编号、客户名称、产品名称、数量、金额 5 列 | 需求文档 §6、§7.1 |
 | `rows` | 二维数组；跳过全空行，保持原顺序；每行长度等于 `len(headers)` | 需求文档 §7.1、§7.4 |
-| 单元格类型 | `str`、`int`、`float`、`bool`、`None`；日期/时间转 ISO 字符串；拒绝 `NaN`/`Infinity` | 需求文档 §7.1 |
+| 单元格类型 | `str`、`int`、`float`、`bool`、`None`；日期转 `YYYY-MM-DD`、日期时间转 `YYYY-MM-DDTHH:MM:SS`（依据单元格 `number_format` 区分纯日期/含时间格式）、时间转 `HH:MM:SS`；拒绝 `NaN`/`Infinity` | 需求文档 §7.1 |
 | 样例规模 | 300 个数据行 × 5 列，固定随机种子 `20261215`，全虚构 | 需求文档 §6 |
 
 `TransferPayload` 只包含上表的 JSON 负载字段（`schema`、`sheet_name`、`headers`、`rows`）；`checksum16` 是帧头与识别结果元数据，不属于 `TransferPayload`。加载、协议与导入阶段的校验规则分别见需求文档 §7.1、§7.4、§9.1（FR-002–FR-004、FR-015、FR-016）；失败时在对应阶段以中文错误提示拒绝。
+
+实现补充：读取时跳过所有单元格为 `None` 或纯空白字符串的数据行；数据行超出表头列数且单元格非空判为 `INVALID_CELL_VALUE`；完全空白工作簿或无数据行判为 `EMPTY_WORKBOOK`，表头为空/重复/非文本判为 `INVALID_HEADERS`；损坏/不可读 `.xlsx` 判为 `INVALID_FILE`。协议帧解析要求 `index`/`total` 为无前导零十进制正整数、`checksum16` 为 16 位十六进制（比较统一小写）、`base64_chunk` 非空。
 
 ## 2. 数据帧与二维码图片
 
