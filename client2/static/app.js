@@ -12,8 +12,11 @@
   var missingList = document.getElementById("missingList");
   var resultPanel = document.getElementById("resultPanel");
   var summary = document.getElementById("summary");
-  var ignoredWrap = document.getElementById("ignoredWrap");
   var ignoredList = document.getElementById("ignoredList");
+  var importPanel = document.getElementById("importPanel");
+  var importBtn = document.getElementById("importBtn");
+  var importResult = document.getElementById("importResult");
+  var importSummary = document.getElementById("importSummary");
 
   var selectedFiles = [];
   var currentResultId = null;
@@ -70,13 +73,29 @@
     }
   }
 
-  function addSummaryRow(label, value) {
+  function addKeyValue(dl, label, value) {
     var dt = document.createElement("dt");
     dt.textContent = label;
     var dd = document.createElement("dd");
     dd.textContent = value;
-    summary.appendChild(dt);
-    summary.appendChild(dd);
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  }
+
+  function addSummaryRow(label, value) {
+    addKeyValue(summary, label, value);
+  }
+
+  function renderImportResult(data) {
+    importSummary.innerHTML = "";
+    addKeyValue(importSummary, "数据库", data.database);
+    addKeyValue(importSummary, "数据表", data.table);
+    addKeyValue(importSummary, "导入行数", String(data.imported_rows));
+    addKeyValue(importSummary, "核对行数", String(data.verified_rows));
+    addKeyValue(importSummary, "数量合计", String(data.sum_quantity));
+    addKeyValue(importSummary, "金额合计", String(data.sum_amount));
+    addKeyValue(importSummary, "核对结果", data.verified ? "核对通过" : "核对失败");
+    importResult.hidden = false;
   }
 
   function renderResult(data) {
@@ -116,7 +135,43 @@
     clearError();
     setStatus("待上传");
     resultPanel.hidden = true;
+    importPanel.hidden = true;
+    importResult.hidden = true;
     currentResultId = null;
+  });
+
+  importBtn.addEventListener("click", function () {
+    if (!currentResultId) {
+      return;
+    }
+    clearError();
+    importBtn.disabled = true;
+    importResult.hidden = true;
+    setStatus("导入中…");
+    fetch("/api/results/" + encodeURIComponent(currentResultId) + "/import-mysql", {
+      method: "POST"
+    })
+      .then(function (response) {
+        return response.json().then(function (data) {
+          return { ok: response.ok, data: data };
+        });
+      })
+      .then(function (result) {
+        if (!result.ok || !result.data || result.data.error) {
+          showError(result.data ? result.data.error : null);
+          setStatus("导入失败");
+          return;
+        }
+        renderImportResult(result.data);
+        setStatus("导入成功");
+      })
+      .catch(function () {
+        showError({ message: "写入数据库请求失败，请确认服务已启动后重试。" });
+        setStatus("导入失败");
+      })
+      .finally(function () {
+        importBtn.disabled = !currentResultId;
+      });
   });
 
   decodeBtn.addEventListener("click", function () {
@@ -125,6 +180,8 @@
     }
     clearError();
     resultPanel.hidden = true;
+    importPanel.hidden = true;
+    importResult.hidden = true;
     currentResultId = null;
     decodeBtn.disabled = true;
     setStatus("识别中…");
@@ -148,6 +205,8 @@
         }
         currentResultId = result.data.result_id;
         renderResult(result.data);
+        importPanel.hidden = false;
+        importBtn.disabled = false;
         setStatus("识别成功");
       })
       .catch(function () {

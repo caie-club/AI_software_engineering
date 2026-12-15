@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from qrtrans import mysql_import
 from qrtrans.protocol import ERROR_MESSAGES, QrTransferError, decode_frame_texts
 from qrtrans.qrcode_decode import ImageReadError, decode_image_texts
 
@@ -207,3 +208,13 @@ def decode_files(files: list[UploadFile] = File(...)) -> dict[str, Any]:
         },
     )
     return summary
+
+
+@app.post("/api/results/{result_id}/import-mysql")
+def import_mysql(result_id: str) -> dict[str, Any]:
+    result = app.state.results.get(result_id)
+    if result is None:
+        raise QrTransferError("RESULT_NOT_FOUND")
+    report = mysql_import.import_payload(result["payload"])
+    result["last_import"] = report
+    return report

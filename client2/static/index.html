@@ -37,6 +37,16 @@
       <ul id="ignoredList"></ul>
     </div>
   </section>
+
+  <section id="importPanel" class="panel" hidden>
+    <h2>第二步：写入本机 MySQL</h2>
+    <p class="note">使用 Windows 凭据管理器条目 <code>sql-opt-local-mysql</code> 读取数据库凭据；目标库表：<code>qr_transfer.orders</code>。</p>
+    <button id="importBtn" type="button">写入 MySQL</button>
+    <div id="importResult" hidden>
+      <h3>写入与核对结果</h3>
+      <dl id="importSummary"></dl>
+    </div>
+  </section>
 </main>
 <script src="/static/app.js"></script>
 </body>

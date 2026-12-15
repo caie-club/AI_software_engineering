@@ -4,13 +4,15 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from client2 import main as client2_main
-from qrtrans.protocol import SCHEMA, encode_frames, pack_json_bytes
+from qrtrans import credentials
+from qrtrans.protocol import SCHEMA, QrTransferError, encode_frames, pack_json_bytes
 from qrtrans.qrcode_gen import generate_qr_image
 
 app = client2_main.app
@@ -260,6 +262,8 @@ def test_decode_result_cache_lru_eviction(client):
     assert app.state.results.get(result_ids[0]) is None
     assert app.state.results.get(result_ids[1]) is not None
     assert app.state.results.get(result_ids[-1]) is not None
+    resp = client.post(f"/api/results/{result_ids[0]}/import-mysql")
+    _assert_error(resp, 404, "RESULT_NOT_FOUND", {})
 
 
 def test_framework_error_response_format(client):
@@ -288,3 +292,169 @@ def test_unexpected_exception_handler(client, sample_frames, monkeypatch):
     error = _assert_error(resp, 500, "INTERNAL_ERROR", {})
     assert "boom-secret-detail" not in error["message"]
     assert "boom-secret-detail" not in resp.text
+
+
+def _valid_import_payload(headers=None, rows=None):
+    return {
+        "schema": SCHEMA,
+        "sheet_name": "订单数据",
+        "headers": headers or ["订单编号", "客户名称", "产品名称", "数量", "金额"],
+        "rows": rows or [["ORD0001", "虚构客户01", "标准版软件许可", 2, 2560.0]],
+    }
+
+
+def _decode_and_get_result_id(client, payload):
+    images = [
+        (f"frame_{i:04d}.png", _png_bytes(frame))
+        for i, frame in enumerate(encode_frames(payload), start=1)
+    ]
+    resp = _upload(client, images)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["result_id"]
+
+
+def test_import_result_not_found(client):
+    for result_id in ("deadbeef", "0" * 32):
+        resp = client.post(f"/api/results/{result_id}/import-mysql")
+        _assert_error(resp, 404, "RESULT_NOT_FOUND", {})
+
+
+def test_import_validation_error_details_and_no_database_ops(client, monkeypatch):
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("校验失败时不应读取凭据或连接数据库")
+
+    monkeypatch.setattr(credentials, "read_mysql_credentials", forbidden)
+    monkeypatch.setattr(client2_main.mysql_import.pymysql, "connect", forbidden)
+
+    missing_payload = _valid_import_payload(
+        headers=["订单编号", "客户名称", "产品名称", "数量"],
+        rows=[["ORD0001", "虚构客户01", "标准版软件许可", 2]],
+    )
+    result_id = _decode_and_get_result_id(client, missing_payload)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    error = _assert_error(resp, 422, "VALIDATION_ERROR")
+    assert set(error["details"].keys()) == {"row", "field", "reason"}
+    assert error["details"]["row"] is None
+    assert error["details"]["field"] == "金额"
+    assert error["details"]["reason"]
+
+    dup_payload = _valid_import_payload(
+        rows=[
+            ["ORD0001", "虚构客户01", "标准版软件许可", 2, 2560.0],
+            ["ORD0001", "虚构客户02", "培训服务", 1, 1500.0],
+        ]
+    )
+    result_id = _decode_and_get_result_id(client, dup_payload)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    error = _assert_error(resp, 422, "VALIDATION_ERROR")
+    assert error["details"]["row"] == 2
+    assert error["details"]["field"] == "订单编号"
+    assert "重复" in error["details"]["reason"]
+
+    bad_amount_payload = _valid_import_payload(
+        rows=[["ORD0001", "虚构客户01", "标准版软件许可", 2, 12.345]]
+    )
+    result_id = _decode_and_get_result_id(client, bad_amount_payload)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    error = _assert_error(resp, 422, "VALIDATION_ERROR")
+    assert error["details"]["row"] == 1
+    assert error["details"]["field"] == "金额"
+    assert error["details"]["reason"]
+
+    bad_qty_payload = _valid_import_payload(
+        rows=[["ORD0001", "虚构客户01", "标准版软件许可", True, 2560.0]]
+    )
+    result_id = _decode_and_get_result_id(client, bad_qty_payload)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    error = _assert_error(resp, 422, "VALIDATION_ERROR")
+    assert error["details"]["row"] == 1
+    assert error["details"]["field"] == "数量"
+
+
+def test_import_credentials_missing_or_backend_error(client, monkeypatch):
+    result_id = _decode_and_get_result_id(client, _valid_import_payload())
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("凭据缺失时不应连接数据库")
+
+    monkeypatch.setattr(client2_main.mysql_import.pymysql, "connect", forbidden)
+
+    monkeypatch.setattr(credentials.keyring, "get_credential", lambda *_a, **_k: None)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    _assert_error(resp, 500, "CREDENTIAL_NOT_FOUND", {})
+
+    def raise_backend(*_args, **_kwargs):
+        raise RuntimeError("keyring backend secret")
+
+    monkeypatch.setattr(credentials.keyring, "get_credential", raise_backend)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    error = _assert_error(resp, 500, "CREDENTIAL_NOT_FOUND", {})
+    assert "keyring backend secret" not in error["message"]
+    assert "keyring backend secret" not in resp.text
+
+
+def test_import_db_connection_failed_does_not_leak_password(client, monkeypatch):
+    result_id = _decode_and_get_result_id(client, _valid_import_payload())
+    monkeypatch.setattr(
+        credentials.keyring,
+        "get_credential",
+        lambda *_a, **_k: SimpleNamespace(username="demo-user", password="demo-secret-password"),
+    )
+
+    def fail_connect(*_args, **kwargs):
+        raise RuntimeError("connect failed for demo-secret-password")
+
+    monkeypatch.setattr(client2_main.mysql_import.pymysql, "connect", fail_connect)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    error = _assert_error(resp, 503, "DB_CONNECTION_FAILED", {})
+    assert "demo-secret-password" not in resp.text
+    assert "demo-secret-password" not in error["message"]
+
+
+def test_import_db_import_failed_mapping(client, monkeypatch):
+    result_id = _decode_and_get_result_id(client, _valid_import_payload())
+
+    def fail_import(_payload):
+        raise QrTransferError("DB_IMPORT_FAILED")
+
+    monkeypatch.setattr(client2_main.mysql_import, "import_payload", fail_import)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    _assert_error(resp, 500, "DB_IMPORT_FAILED", {})
+
+
+def test_import_mock_success_response_fields(client, monkeypatch):
+    payload = _valid_import_payload()
+    result_id = _decode_and_get_result_id(client, payload)
+    captured = {}
+
+    def fake_import(model):
+        captured["payload"] = model
+        return {
+            "database": "qr_transfer",
+            "table": "orders",
+            "imported_rows": 1,
+            "verified_rows": 1,
+            "sum_quantity": 2,
+            "sum_amount": 2560.0,
+            "verified": True,
+        }
+
+    monkeypatch.setattr(client2_main.mysql_import, "import_payload", fake_import)
+    resp = client.post(f"/api/results/{result_id}/import-mysql")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert set(data.keys()) == {
+        "database",
+        "table",
+        "imported_rows",
+        "verified_rows",
+        "sum_quantity",
+        "sum_amount",
+        "verified",
+    }
+    assert data["database"] == "qr_transfer"
+    assert data["table"] == "orders"
+    assert data["imported_rows"] == 1
+    assert data["verified_rows"] == 1
+    assert data["verified"] is True
+    assert captured["payload"] == payload
