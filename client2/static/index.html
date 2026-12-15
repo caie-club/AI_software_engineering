@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>二维码传数据 - 客户端 2（教学演示，仅虚构数据）</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <h1>二维码传数据 - 客户端 2（教学演示，仅虚构数据）</h1>
+  <p class="hint">仅用于授权教学与虚构数据演练。请选择客户端 1 导出的二维码图片文件夹，识别重组后写入本机 MySQL。</p>
+
+  <section class="panel">
+    <h2>第一步：选择二维码图片文件夹</h2>
+    <label class="file-label">
+      <input id="folderInput" type="file" webkitdirectory multiple accept="image/*">
+    </label>
+    <p id="selectedInfo" class="muted">已选文件：0 个</p>
+    <button id="decodeBtn" type="button" disabled>开始识别</button>
+  </section>
+
+  <section class="panel">
+    <h2>状态</h2>
+    <p id="statusText" class="status">待上传</p>
+    <div id="errorBox" class="error" hidden>
+      <p id="errorMessage"></p>
+      <ul id="missingList" hidden></ul>
+    </div>
+  </section>
+
+  <section id="resultPanel" class="panel" hidden>
+    <h2>识别结果</h2>
+    <dl id="summary"></dl>
+    <div id="ignoredWrap">
+      <h3>忽略/警告文件</h3>
+      <ul id="ignoredList"></ul>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
