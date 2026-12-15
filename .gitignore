@@ -1,1 +1,11 @@
 prompt.txt
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.spec
+.venv/
+output/
+qr_frames_*/
+tests/_tmp/
