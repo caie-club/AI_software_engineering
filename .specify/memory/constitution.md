@@ -1,50 +1,59 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+同步影响报告 1.0.0 → 1.0.1 (2026-12-15)
+四项原则编号与名称不变，仅精简措辞；新增章节：无；移除章节：无。
+缩减技术与架构约束、开发与交付流程中的实现和操作细节，交由后续 spec/plan 承载；无待定项。
+-->
+
+# 二维码传数据项目 Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. 环境与依赖可复现
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+所有 Python 代码、脚本、依赖安装和测试必须使用 uv 虚拟环境
+`D:\uv-data\environments\dataqrcode` 及其解释器，不得使用系统全局 Python 或其他虚拟环境。
+新增依赖默认使用最新稳定版，实际版本写入依赖文件，许可证须合规；Shell 命令使用环境动态获取的
+`pwsh`，不得写死路径或版本号。项目代码不得写死本机绝对路径（文档与命令说明除外）。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. 本地虚构数据与凭证保密
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+仅在授权教学/工作电脑上使用虚构数据；不得接入真实数据、访问外网或云服务、绕过设备管控，
+服务只能绑定回环地址。MySQL 凭据必须经 `keyring` 从 Windows 凭据管理器运行时读取，不得硬编码、
+写入配置、打印、记录日志、返回前端或提交版本库，无明文回退。错误响应与日志不得泄露堆栈、
+密码或敏感路径；SQL 必须参数化，不得清除或破坏其他业务库。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. 需求文档为唯一依据并严守范围
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+`二维码传数据项目需求文档.md` 是开发与验收的唯一依据；不得加入范围外功能、无关框架或多余抽象，
+不得修改与实现无关的既有文件。需要偏离需求文档时，必须先更新文档并说明原因；遇环境或工具
+限制无法按文档执行时，必须停下并告知用户确认，不得擅自切换环境或扩大范围。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### IV. 核心逻辑独立可测且验证后交付
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+核心业务逻辑必须放在与界面、路由解耦的共享纯 Python 模块中，可独立自动化测试。禁止空
+`except` 吞掉异常；用户可见提示须为清晰中文。交付前自动化测试必须全部通过，需求指定的真实
+MySQL 集成测试与关键端到端链路必须本机实测并留证；未验证不得宣称完成。
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## 技术与架构约束
+
+- 两个客户端相互独立并共享核心模块；具体技术栈、页面结构与打包方式由需求文档及后续规格决定。
+- 客户端 1 不监听端口、不联网、不访问数据库；客户端 2 仅绑定回环地址，静态资源全部本地化。
+- 数据导入必须参数化 SQL、先校验后写入、事务内执行、失败回滚；不得自动删表或删库。
+- 测试与数据生成必须确定、可复现，不得依赖时变产物。
+
+## 开发与交付流程
+
+- 按需求文档与 Spec Kit 流程推进（spec → plan → tasks → implement）；需求歧义先澄清，变更先改文档。
+- 不得提交密码或敏感信息；构建产物、缓存、运行输出不入库，源码、样例数据、需求文档与测试必须保留。
+- `README.md` 须与实际命令和行为一致，覆盖安装、启动、打包、测试、已知限制与授权边界；验收记录按
+  “需求 ID → 测试/证据 → 实际结果”登记并注明未完成项。
+- 遇阻塞、工具不兼容或测试失败时，停止并说明原因，等待用户决定；不得绕过规则或静默降级。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+本文件约束全部开发、测试与交付；与需求文档冲突时，以更严格的安全、合规与授权边界为准。
+修订须通过有记录的 `/speckit.constitution` 流程并更新版本：原则不兼容变更升 MAJOR，新增原则或
+章节、实质性扩充升 MINOR，措辞澄清升 PATCH。所有计划、任务与评审须核对本文件；不合规变更
+不得交付，超范围复杂度须对照需求文档说明并经用户确认。运行时参考以需求文档与 `README.md` 为准。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.1 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
