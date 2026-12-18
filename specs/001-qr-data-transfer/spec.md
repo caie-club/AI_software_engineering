@@ -6,8 +6,6 @@
 
 **Status**: Ready for Implementation
 
-**Input**: User description: "阅读 `二维码传数据项目需求文档.md` 和 `.specify/memory/constitution.md`，为整个项目生成一份完整 spec。按优先级划分的用户故事、可测试的功能需求、可度量的成功标准和范围/假设，确保必做范围、用户可感知的行为、失败表现与验收点无遗漏；不复述协议字段、技术实现、表结构和目录结构等应留给 plan 的内容，引用需求文档对应章节即可。全文尽量简洁清晰、不重复。"
-
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 离线电脑读取样例并导出二维码帧 (Priority: P1)
