@@ -1,6 +1,6 @@
 # 二维码传数据项目
 
-> **仅用于授权教学与虚构数据演练**。本项目只使用固定的 300 行 × 5 列虚构订单样例，不接入真实企业数据、不联网上传、不绕过任何设备管控；请仅在授权的教学电脑/工作电脑本地运行。
+> **仅用于授权教学与虚构数据演练**。本项目只使用虚构订单数据，不接入真实企业数据、不联网上传、不绕过任何设备管控；请仅在授权的教学电脑/工作电脑本地运行。
 
 ## 1. 项目简介与范围
 
@@ -25,7 +25,7 @@
 依赖已按当前最新稳定版安装并锁定在依赖文件中：
 
 ```powershell
-& "D:\uv-data\environments\dataqrcode\Scripts\python.exe" -m pip install -r requirements-dev.txt
+pip install -r requirements.txt
 ```
 
 ### 2.2 依赖版本与许可证（实际安装版本）
@@ -82,10 +82,10 @@
 └── README.md
 ```
 
-## 4. 固定样例数据
+## 4. 生成固定样例数据
 
 ```powershell
-& "D:\uv-data\environments\dataqrcode\Scripts\python.exe" scripts\generate_sample_data.py
+generate_sample_data.py
 ```
 
 生成 `data\订单数据_300行.xlsx`：单工作表 `订单数据`，第 1 行表头（订单编号、客户名称、产品名称、数量、金额），第 2–301 行为 300 行虚构数据；固定随机种子 `20261215`，每次生成逻辑值完全一致（订单编号 `ORD0001`–`ORD0300`，客户 `虚构客户01`–`虚构客户10`，6 种虚构产品与固定单价，数量 1–20，金额=单价×数量保留两位小数）。
@@ -103,7 +103,7 @@
 ### 6.1 源码启动
 
 ```powershell
-& "D:\uv-data\environments\dataqrcode\Scripts\python.exe" -m client1.app
+& "你的python环境" -m client1.app
 ```
 
 操作步骤：
@@ -129,7 +129,7 @@ pwsh -NoProfile -File scripts\build_client1.ps1
 ### 7.1 启动
 
 ```powershell
-& "D:\uv-data\environments\dataqrcode\Scripts\python.exe" -m uvicorn client2.main:app --host 127.0.0.1 --port 8000
+& "你的python环境" -m uvicorn client2.main:app --host 127.0.0.1 --port 8000
 ```
 
 浏览器访问 `http://127.0.0.1:8000/`；健康检查 `GET http://127.0.0.1:8000/api/health` 返回 `{"status":"ok"}`。服务仅绑定回环地址，页面静态资源全部本地化，无外网请求。本轮客户端 2 不打包 exe，需在 `dataqrcode` 环境启动。
@@ -182,7 +182,7 @@ CREATE TABLE IF NOT EXISTS orders (
 ## 8. 自动化测试
 
 ```powershell
-& "D:\uv-data\environments\dataqrcode\Scripts\python.exe" -m pytest -q
+& "你的python环境" -m pytest -q
 ```
 
 测试套件覆盖：
